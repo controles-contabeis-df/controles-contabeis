@@ -28,6 +28,24 @@ Painéis de controle contábil da Secretaria de Estado de Economia do Distrito F
 
 ---
 
+## Alertas por e-mail
+
+### Transferências Intragovernamentais (`alerta_transferencias_intra.py`)
+
+Verifica se as VPD e VPA intra de transferências (contas `35XX2XXXX` × `45XX2XXXX`, 5º dígito 2) estão equilibradas, considerando os lançamentos desde 14/08/2026. Um documento (UG Emitente + número) só gera alerta quando, ao mesmo tempo:
+
+1. não fecha nas contas de transferência intra (`35XX2XXXX` × `45XX2XXXX`);
+2. não fecha no intra completo de VPD × VPA (`3XXX2XXXX` × `4XXX2XXXX`);
+3. não é anulado por outro documento (pares ou trios de valores opostos).
+
+Limitações:
+
+- A anulação compara apenas os valores, mesmo entre UGs diferentes.
+- O alerta verifica equilíbrio, não a classificação: um lançamento com a conta no 5º dígito errado pode não ser apontado.
+- Desequilíbrios intra em documentos cujas contas de transferência fecham entre si não são tratados por este alerta.
+
+---
+
 ## Como funciona
 
 Cada painel é um arquivo `.html` autocontido — os dados do SIGGO são comprimidos e embutidos diretamente no HTML, sem necessidade de servidor ou banco de dados para a visualização. O acesso ao Oracle acontece apenas na etapa de extração, executada localmente.
