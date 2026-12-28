@@ -116,7 +116,8 @@ def cor_valor(v):
 
 # ─── Filtragem: mantém apenas documentos que efetivamente abrem a equação ────
 # Documentos estornados (contrabalanceados por outros de valor oposto) são
-# removidos em duas passagens: pares exatos (v, -v) e grupos de três.
+# removidos em três passagens: pares exatos (v, -v), grupos de três e grupos de
+# quatro lançados na mesma data.
 def filtrar_contribuintes(docs, tolerancia=0.005):
     from collections import defaultdict
 
@@ -143,6 +144,8 @@ def filtrar_contribuintes(docs, tolerancia=0.005):
         if ia in cancelados:
             continue
         for b in range(a + 1, n):
+            if ia in cancelados:      # já entrou num trio: não reaproveitar
+                break
             vb, ib = rem[b]
             if ib in cancelados:
                 continue
@@ -153,6 +156,27 @@ def filtrar_contribuintes(docs, tolerancia=0.005):
                 if abs(va + vb + vc) < tolerancia:
                     cancelados.update([ia, ib, ic])
                     break
+
+    # Passagem 3 — grupos de quatro da mesma data que somam zero
+    # (ex.: dois documentos de VPD contra dois de VPA, com valores diferentes).
+    # Compara somas de duas a duas, em centavos, para não depender de arredondamento.
+    por_data = defaultdict(list)
+    for v, i in itens:
+        if i not in cancelados:
+            por_data[docs[i]["DATA"]].append((round(v * 100), i))
+
+    for grupo in por_data.values():
+        somas = defaultdict(list)   # soma em centavos -> pares já vistos
+        for a, (va, ia) in enumerate(grupo):
+            for vb, ib in grupo[a + 1:]:
+                if ia in cancelados or ib in cancelados:
+                    continue
+                for ic, id_ in somas.get(-(va + vb), []):
+                    if not {ia, ib, ic, id_} & cancelados and len({ia, ib, ic, id_}) == 4:
+                        cancelados.update([ia, ib, ic, id_])
+                        break
+                else:
+                    somas[va + vb].append((ia, ib))
 
     return [docs[i] for _, i in itens if i not in cancelados]
 
