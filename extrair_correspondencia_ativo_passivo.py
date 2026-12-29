@@ -70,11 +70,18 @@ EQUACOES = [
     {"id": "EQ7", "desc": "113220700 + 112920101 = 0",
      "passivo_exact": [], "passivo_prefix": None,
      "ativo": [113220700, 112920101]},
+    # EQ22: mesma numeração e regra do painel por saldo.
+    {"id": "EQ22", "desc": "23122XXXX + 23212XXXX = 12212XXXX",
+     "passivo_exact": [], "passivo_prefix": None,
+     "passivo_prefixes": ["23122", "23212"],
+     "ativo": [], "ativo_prefixes": ["12212"]},
 ]
 
 _CONTAS_ATIVO  = sorted({c for eq in EQUACOES for c in eq["ativo"]})
 _CONTAS_EXATAS = sorted({c for eq in EQUACOES for c in eq["passivo_exact"]})
-_PREFIXOS      = [eq["passivo_prefix"] for eq in EQUACOES if eq["passivo_prefix"]]
+_PREFIXOS      = ([eq["passivo_prefix"] for eq in EQUACOES if eq["passivo_prefix"]]
+                  + [p for eq in EQUACOES
+                     for p in eq.get("passivo_prefixes", []) + eq.get("ativo_prefixes", [])])
 
 def _where_contas() -> str:
     parts = []
@@ -135,7 +142,7 @@ FROM {SCHEMA}GESTAO
 SQL_CONTA = f"""
 SELECT TO_CHAR(COCONTACONTABIL) AS COCONTACONTABIL, TRIM(NOCONTACONTABIL) AS NOCONTACONTABIL
 FROM {SCHEMA}VCONTACONTABIL
-WHERE COCONTACONTABIL IN ({",".join(str(c) for c in sorted(_CONTAS_ATIVO + _CONTAS_EXATAS))})
+WHERE {_where_contas().replace("v.", "")}
 """
 
 # ── HTML Template ─────────────────────────────────────────────────────────────
@@ -199,6 +206,8 @@ header h1 span{font-weight:400;color:#9ab0cc;font-size:12px;display:block;text-t
 .btn-eq6.active,.btn-eq6:hover{background:#00695c;color:#fff;border-color:#00695c}
 .btn-eq7{background:#fce4ec;color:#880e4f;border:1.5px solid #f48fb1}
 .btn-eq7.active,.btn-eq7:hover{background:#880e4f;color:#fff;border-color:#880e4f}
+.btn-eq22{background:#e8eaf6;color:#283593;border:1.5px solid #9fa8da}
+.btn-eq22.active,.btn-eq22:hover{background:#283593;color:#fff;border-color:#283593}
 .emit-wrap{position:relative;min-width:180px}
 .emit-in{border:2px solid var(--teal);border-radius:6px;padding:7px 32px 7px 10px;font-size:12.5px;width:100%;background:#fff;box-shadow:0 0 0 2px rgba(0,144,168,.08)}
 .emit-in:focus{outline:none;border-color:var(--navy)}
@@ -214,6 +223,7 @@ header h1 span{font-weight:400;color:#9ab0cc;font-size:12px;display:block;text-t
 .kpi.kv5::before{background:linear-gradient(90deg,#e65100,#fb8c00)}
 .kpi.kv6::before{background:linear-gradient(90deg,#00695c,#00897b)}
 .kpi.kv7::before{background:linear-gradient(90deg,#880e4f,#c2185b)}
+.kpi.kv22::before{background:linear-gradient(90deg,#283593,#3f51b5)}
 .kl{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
 .kv{font-size:19px;font-weight:700;letter-spacing:-.3px;line-height:1}
 .ks{font-size:11px;color:var(--muted);margin-top:5px}
@@ -225,7 +235,7 @@ table{width:100%;border-collapse:collapse;min-width:1100px;table-layout:fixed}
 .sw{position:relative}
 .sw input{border:2px solid var(--teal);border-radius:6px;padding:7px 12px 7px 32px;font-size:12.5px;min-width:260px;background:#fff;box-shadow:0 0 0 2px rgba(0,144,168,.08)}
 .sw input:focus{outline:none;border-color:var(--navy)}
-.sw::before{content:'&#128269;';position:absolute;left:9px;top:50%;transform:translateY(-50%);font-size:12px;pointer-events:none}
+.sw::before{content:'\1F50D';position:absolute;left:9px;top:50%;transform:translateY(-50%);font-size:12px;pointer-events:none}
 thead th{background:var(--navy);color:#c8d8ec;padding:10px 12px;font-size:11px;font-weight:600;text-align:right;white-space:nowrap;letter-spacing:.3px;cursor:pointer;user-select:none;overflow:hidden;text-overflow:ellipsis}
 thead th.nosort{cursor:default}
 thead th.left{text-align:left}
@@ -300,6 +310,7 @@ tfoot tr td.left{text-align:left}
     <button class="btn btn-eq5" id="btn-eq5" onclick="filtrarEq('eq5')">&#9888; Diverg. EQ5</button>
     <button class="btn btn-eq6" id="btn-eq6" onclick="filtrarEq('eq6')">&#9888; Diverg. EQ6</button>
     <button class="btn btn-eq7" id="btn-eq7" onclick="filtrarEq('eq7')">&#9888; Diverg. EQ7</button>
+    <button class="btn btn-eq22" id="btn-eq22" onclick="filtrarEq('eq22')">&#9888; Diverg. EQ22</button>
     <button class="btn btn-g" onclick="limpar()">&#8635; Limpar filtros</button>
     <button class="btn btn-p" onclick="exportarCSV()">&#8615; Exportar CSV</button>
   </div>
@@ -350,6 +361,11 @@ tfoot tr td.left{text-align:left}
     <div class="kl">Diverg&#234;ncia EQ7</div>
     <div class="kv" id="kv-eq7">&#8212;</div>
     <div class="ks" id="ks-eq7"></div>
+  </div>
+  <div class="kpi" id="kpi-eq22">
+    <div class="kl">Diverg&#234;ncia EQ22</div>
+    <div class="kv" id="kv-eq22">&#8212;</div>
+    <div class="ks" id="ks-eq22"></div>
   </div>
 </div>
 
@@ -428,21 +444,20 @@ function vc(v){return Math.abs(n(v))<0.005?'vz':n(v)>0?'vp':'vn';}
 const fmtG=v=>v!=null?String(v).padStart(6,'0'):'\u2014';
 function emitKey(r){return fmtG(r.COGESTAO_EMIT)+'-'+String(r.COUG_EMIT);}
 function ugLabel(r){const nm=UG_NAMES[String(r.COUG)];return fmtG(r.COGESTAO)+' \u00b7 '+String(r.COUG)+(nm?' \u2014 '+nm:'');}
-function isAtivo(conta){return EQUACOES.some(eq=>eq.ativo.includes(+conta));}
-function isPassivo(conta){
-  const s=String(conta);
-  return EQUACOES.some(eq=>
-    eq.passivo_exact.includes(+conta)||
-    (eq.passivo_prefix&&s.startsWith(eq.passivo_prefix))
-  );
+function temPfx(lista,conta){return (lista||[]).some(p=>String(conta).startsWith(p));}
+function ativoDe(eq,conta){return eq.ativo.includes(+conta)||temPfx(eq.ativo_prefixes,conta);}
+function passivoDe(eq,conta){
+  return eq.passivo_exact.includes(+conta)||
+    !!(eq.passivo_prefix&&String(conta).startsWith(eq.passivo_prefix))||
+    temPfx(eq.passivo_prefixes,conta);
 }
+function isAtivo(conta){return EQUACOES.some(eq=>ativoDe(eq,conta));}
+function isPassivo(conta){return EQUACOES.some(eq=>passivoDe(eq,conta));}
 function passivoEq(eq,byAcct){
-  return Object.entries(byAcct).reduce((s,[acct,vl])=>{
-    const a=String(acct);
-    if(eq.passivo_exact.includes(+acct))return s+vl;
-    if(eq.passivo_prefix&&a.startsWith(eq.passivo_prefix))return s+vl;
-    return s;
-  },0);
+  return Object.entries(byAcct).reduce((s,[acct,vl])=>passivoDe(eq,acct)?s+vl:s,0);
+}
+function ativoEq(eq,byAcct){
+  return Object.entries(byAcct).reduce((s,[acct,vl])=>ativoDe(eq,acct)?s+vl:s,0);
 }
 
 /* Autocomplete Gestao / UG emitente */
@@ -507,6 +522,7 @@ function filtrarEq(mode){
   document.getElementById('btn-eq5').classList.toggle('active',filterMode==='eq5');
   document.getElementById('btn-eq6').classList.toggle('active',filterMode==='eq6');
   document.getElementById('btn-eq7').classList.toggle('active',filterMode==='eq7');
+  document.getElementById('btn-eq22').classList.toggle('active',filterMode==='eq22');
   aplicar();
 }
 
@@ -554,8 +570,7 @@ function aplicar(){
     if(AC.u.sel&&String(r.COUG_EMIT)!==AC.u.sel)return false;
     if(fmes&&String(r.INMES)!==fmes)return false;
     if(eqFil){
-      const c=+r.COCONTACONTABIL,s=String(r.COCONTACONTABIL);
-      const inEq=eqFil.ativo.includes(c)||eqFil.passivo_exact.includes(c)||(eqFil.passivo_prefix&&s.startsWith(eqFil.passivo_prefix));
+      const inEq=ativoDe(eqFil,r.COCONTACONTABIL)||passivoDe(eqFil,r.COCONTACONTABIL);
       if(!inEq)return false;
     }
     return true;
@@ -566,7 +581,7 @@ function aplicar(){
     const k=ek+'|'+(r.NUDOCUMENTO||'');
     if(!map[k])map[k]={key:k,emitKey:ek,NUDOCUMENTO:r.NUDOCUMENTO,rows:[],
                        minData:null,minDataISO:null,
-                       totAtivo:0,totPassivo:0,divEQ1:0,divEQ2:0,divEQ3:0,divEQ4:0,divEQ5:0,divEQ6:0,divEQ7:0,byAcct:{}};
+                       totAtivo:0,totPassivo:0,divEQ1:0,divEQ2:0,divEQ3:0,divEQ4:0,divEQ5:0,divEQ6:0,divEQ7:0,divEQ22:0,byAcct:{}};
     const d=map[k];
     d.rows.push(r);
     const vl=n(r.VLNET),acct=+r.COCONTACONTABIL;
@@ -578,7 +593,7 @@ function aplicar(){
   Object.values(map).forEach(d=>{
     EQUACOES.forEach(eq=>{
       const pas=Math.round(passivoEq(eq,d.byAcct)*100)/100;
-      const ati=Math.round(eq.ativo.reduce((s,c)=>s+(d.byAcct[c]||0),0)*100)/100;
+      const ati=Math.round(ativoEq(eq,d.byAcct)*100)/100;
       const div=Math.round((pas-ati)*100)/100;
       if(eq.id==='EQ1')d.divEQ1=div;
       if(eq.id==='EQ2')d.divEQ2=div;
@@ -587,8 +602,9 @@ function aplicar(){
       if(eq.id==='EQ5')d.divEQ5=div;
       if(eq.id==='EQ6')d.divEQ6=div;
       if(eq.id==='EQ7')d.divEQ7=div;
+      if(eq.id==='EQ22')d.divEQ22=div;
     });
-    d.maxDiv=[d.divEQ1,d.divEQ2,d.divEQ3,d.divEQ4,d.divEQ5,d.divEQ6,d.divEQ7].reduce((m,v)=>Math.abs(v)>Math.abs(m)?v:m,0);
+    d.maxDiv=[d.divEQ1,d.divEQ2,d.divEQ3,d.divEQ4,d.divEQ5,d.divEQ6,d.divEQ7,d.divEQ22].reduce((m,v)=>Math.abs(v)>Math.abs(m)?v:m,0);
   });
   filDocs=Object.values(map).filter(d=>{
     if(emitSel&&d.emitKey!==emitSel)return false;
@@ -599,6 +615,7 @@ function aplicar(){
     if(filterMode==='eq5'&&Math.abs(d.divEQ5)<0.005)return false;
     if(filterMode==='eq6'&&Math.abs(d.divEQ6)<0.005)return false;
     if(filterMode==='eq7'&&Math.abs(d.divEQ7)<0.005)return false;
+    if(filterMode==='eq22'&&Math.abs(d.divEQ22)<0.005)return false;
     if(busca){
       const docOk=String(d.NUDOCUMENTO||'').toLowerCase().includes(busca);
       const evOk=d.rows.some(r=>r.COEVENTO!=null&&String(r.COEVENTO).toLowerCase().includes(busca));
@@ -624,6 +641,7 @@ function render(){
     if(Math.abs(n(d.divEQ5))>=0.005)_dp.push('EQ5\u00a0'+brl(n(d.divEQ5)));
     if(Math.abs(n(d.divEQ6))>=0.005)_dp.push('EQ6\u00a0'+brl(n(d.divEQ6)));
     if(Math.abs(n(d.divEQ7))>=0.005)_dp.push('EQ7\u00a0'+brl(n(d.divEQ7)));
+    if(Math.abs(n(d.divEQ22))>=0.005)_dp.push('EQ22\u00a0'+brl(n(d.divEQ22)));
     const divStr=_dp.length?_dp.join(' / '):'\u2014';
     const hasdiv=_dp.length>0;
     html+='<tr class="row-doc" onclick="toggleDoc(\''+did+'\')">'
@@ -688,6 +706,7 @@ function kpis(){
   const totD5=filDocs.reduce((s,d)=>s+n(d.divEQ5),0);
   const totD6=filDocs.reduce((s,d)=>s+n(d.divEQ6),0);
   const totD7=filDocs.reduce((s,d)=>s+n(d.divEQ7),0);
+  const totD22=filDocs.reduce((s,d)=>s+n(d.divEQ22),0);
   document.getElementById('kv-ativo').innerHTML='<span class="'+vc(totA)+'">'+brl(totA)+'</span>';
   document.getElementById('kv-passivo').innerHTML='<span class="'+vc(totP)+'">'+brl(totP)+'</span>';
   document.getElementById('kv-eq1').innerHTML='<span class="'+vc(totD1)+'">'+brl(totD1)+'</span>';
@@ -697,6 +716,7 @@ function kpis(){
   document.getElementById('kv-eq5').innerHTML='<span class="'+vc(totD5)+'">'+brl(totD5)+'</span>';
   document.getElementById('kv-eq6').innerHTML='<span class="'+vc(totD6)+'">'+brl(totD6)+'</span>';
   document.getElementById('kv-eq7').innerHTML='<span class="'+vc(totD7)+'">'+brl(totD7)+'</span>';
+  document.getElementById('kv-eq22').innerHTML='<span class="'+vc(totD22)+'">'+brl(totD22)+'</span>';
   document.getElementById('ks-ativo').textContent=filDocs.length.toLocaleString('pt-BR')+' documento(s) no filtro';
   document.getElementById('ks-passivo').textContent=filDocs.length.toLocaleString('pt-BR')+' documento(s) no filtro';
   document.getElementById('kpi-eq1').className='kpi'+(Math.abs(totD1)>0.005?' ka':'');
@@ -706,6 +726,7 @@ function kpis(){
   document.getElementById('kpi-eq5').className='kpi'+(Math.abs(totD5)>0.005?' kv5':'');
   document.getElementById('kpi-eq6').className='kpi'+(Math.abs(totD6)>0.005?' kv6':'');
   document.getElementById('kpi-eq7').className='kpi'+(Math.abs(totD7)>0.005?' kv7':'');
+  document.getElementById('kpi-eq22').className='kpi'+(Math.abs(totD22)>0.005?' kv22':'');
 }
 
 function paginar(){
@@ -759,6 +780,7 @@ function limpar(){
   document.getElementById('btn-eq5').classList.remove('active');
   document.getElementById('btn-eq6').classList.remove('active');
   document.getElementById('btn-eq7').classList.remove('active');
+  document.getElementById('btn-eq22').classList.remove('active');
   document.getElementById('feq').value='';
   aplicar();
 }
