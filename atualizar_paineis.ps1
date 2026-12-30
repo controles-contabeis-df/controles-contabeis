@@ -133,6 +133,7 @@ Executar-Script "extrair_conciliacao_bens_intangiveis_sisgepat.py"
 Executar-Script "extrair_correspondencia_ativo_passivo.py"
 Executar-Script "extrair_correspondencia_ativo_passivo_saldo.py"
 Executar-Script "extrair_saldos_antigos_cc_ano.py"
+Executar-Script "extrair_lrf_art_42.py"
 
 $env:NO_GIT_PUSH = ""
 

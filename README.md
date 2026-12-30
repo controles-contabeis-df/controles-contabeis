@@ -25,6 +25,7 @@ Painéis de controle contábil da Secretaria de Estado de Economia do Distrito F
 | **Correspondência por Lançamento — Ativo × Passivo** | Verifica equações de correspondência entre contas do Ativo e do Passivo (EQ1 a EQ7) por documento de lançamento contábil. |
 | **Correspondência por Saldo — Ativo × Passivo** | Mesma análise de correspondência (EQ1 a EQ7) com base no saldo acumulado consolidado do GDF. |
 | **Lançamentos Intragovernamentais** | Monitora os lançamentos intragovernamentais entre órgãos do GDF, verificando a correta contrapartida. |
+| **Art. 42 da LRF — Disponibilidade de Caixa** | Confronta a disponibilidade real com empenhos a liquidar (por grupo de despesa), obrigações sem empenho e crédito disponível, em cenários, por destinação, gestão e UG. |
 
 ---
 
